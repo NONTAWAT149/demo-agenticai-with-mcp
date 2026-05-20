@@ -1,0 +1,5 @@
+# Compatibility mirror for environments that still expect requirements.txt.
+# Primary dependency management for this project uses uv + pyproject.toml.
+streamlit
+fastmcp
+mcp

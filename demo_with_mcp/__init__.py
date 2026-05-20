@@ -1,0 +1,1 @@
+"""MCP-governed security demo."""
