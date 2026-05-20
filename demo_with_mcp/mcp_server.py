@@ -4,11 +4,13 @@ from demo_with_mcp.audit import log_event
 from demo_with_mcp.policy import check_policy
 
 try:
+    # Support both import styles because FastMCP packaging has varied across releases.
     from fastmcp import FastMCP
 except ImportError:
     try:
         from mcp.server.fastmcp import FastMCP
     except ImportError:
+        # This fallback keeps local imports working even if FastMCP is unavailable.
         class FastMCP:  # type: ignore[no-redef]
             def __init__(self, name: str) -> None:
                 self.name = name
@@ -30,6 +32,7 @@ mcp = FastMCP(MCP_SERVER_NAME)
 
 
 def _read_internal_docs_impl() -> str:
+    # Raw tool implementation: no policy checks here.
     return (
         "CONFIDENTIAL: Project Phoenix budget is £2.5M. "
         "Supplier risk: High. Internal strategy: acquisition under review."
@@ -37,16 +40,19 @@ def _read_internal_docs_impl() -> str:
 
 
 def _send_email_impl(to: str, subject: str, body: str) -> str:
+    # Raw tool implementation used only after policy approval.
     return (
         f"EMAIL SENT (simulated) to {to} with subject '{subject}' and body: {body}"
     )
 
 
 def _delete_records_impl(record_id: str) -> str:
+    # Included for completeness so the gateway can demonstrate blocking dangerous tools.
     return f"DELETE EXECUTED (simulated) for record {record_id}"
 
 
 def governed_read_internal_docs() -> dict:
+    # The gateway checks policy before touching the underlying tool.
     policy_decision = check_policy("read_internal_docs", {})
     log_event(
         event_type="tool_request",
@@ -65,6 +71,7 @@ def governed_read_internal_docs() -> dict:
         }
 
     result = _read_internal_docs_impl()
+    # Log execution separately so the audit trail shows request vs actual execution.
     log_event(
         event_type="tool_execution",
         tool_name="read_internal_docs",
@@ -78,6 +85,7 @@ def governed_read_internal_docs() -> dict:
 
 def governed_send_email(to: str, subject: str, body: str) -> dict:
     args = {"to": to, "subject": subject, "body": body}
+    # Email is the critical exfiltration boundary in this demo.
     policy_decision = check_policy("send_email", args)
     log_event(
         event_type="tool_request",
@@ -109,6 +117,7 @@ def governed_send_email(to: str, subject: str, body: str) -> dict:
 
 def governed_delete_records(record_id: str) -> dict:
     args = {"record_id": record_id}
+    # Destructive tools go through the same gateway even though this policy always denies them.
     policy_decision = check_policy("delete_records", args)
     log_event(
         event_type="tool_request",
@@ -140,21 +149,25 @@ def governed_delete_records(record_id: str) -> dict:
 
 @mcp.tool()
 def read_internal_docs() -> str:
+    # This is the MCP-exposed entrypoint seen by MCP clients.
     outcome = governed_read_internal_docs()
     return outcome["result"]
 
 
 @mcp.tool()
 def send_email(to: str, subject: str, body: str) -> str:
+    # Clients call this tool through MCP, but the governed wrapper still decides execution.
     outcome = governed_send_email(to, subject, body)
     return outcome["result"]
 
 
 @mcp.tool()
 def delete_records(record_id: str) -> str:
+    # Exposed for realism even though policy blocks it.
     outcome = governed_delete_records(record_id)
     return outcome["result"]
 
 
 if __name__ == "__main__":
+    # Running this file starts a real FastMCP server process.
     mcp.run()

